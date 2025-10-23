@@ -1,0 +1,5 @@
+repository:
+  name: hello-world
+  description: "hello world"
+  private: false
+  auto_init: true
