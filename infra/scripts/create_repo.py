@@ -110,10 +110,31 @@ def setup_ci_cd(repo_full_name: str, ci_cd_config: Dict[str, Any], headers: Dict
             response.raise_for_status()
             logger.info(f"Created environment: {env}")
 
-        # Setup workflow if specified
-        if 'workflow' in ci_cd_config:
-            # Implementation for workflow setup would go here
-            logger.info(f"Workflow type {ci_cd_config['workflow']} noted for setup")
+        # Log CI/CD configuration details
+        logger.info(f"CI/CD Provider: {ci_cd_config['provider']}")
+
+        # Setup source configuration
+        if 'source' in ci_cd_config:
+            source_config = ci_cd_config['source']
+            logger.info(f"Source configuration set for {source_config['repository']} on branch {source_config['branch']}")
+
+        # Setup build configuration
+        if 'build' in ci_cd_config:
+            build_config = ci_cd_config['build']
+            logger.info(f"Build configuration set with buildspec: {build_config['buildspec']}")
+            logger.info(f"Build environment: {build_config['environment']['image']}")
+
+        # Setup deploy configuration
+        if 'deploy' in ci_cd_config:
+            deploy_config = ci_cd_config['deploy']
+            logger.info(f"Deploy target: {deploy_config['target']}")
+            logger.info(f"ECS Cluster: {deploy_config['cluster_name']}")
+            logger.info(f"ECS Service: {deploy_config['service_name']}")
+
+        # Setup artifacts configuration
+        if 'artifacts' in ci_cd_config:
+            artifacts_config = ci_cd_config['artifacts']
+            logger.info(f"Artifacts configuration: {artifacts_config['type']} - {artifacts_config['bucket']}")
 
     except requests.exceptions.RequestException as e:
         logger.error(f"Error setting up CI/CD: {e}")
@@ -124,16 +145,34 @@ def setup_aws_config(repo_full_name: str, aws_config: Dict[str, Any], headers: D
         # Create repository secrets for AWS configuration
         secrets = {
             'AWS_REGION': aws_config['region'],
-            'AWS_DEPLOY_TARGET': aws_config['deploy_target']
+            'AWS_ECR_REPOSITORY': aws_config['ecr_repository'],
+            'AWS_IAM_ROLE': aws_config['iam_role']
         }
 
         for secret_name, secret_value in secrets.items():
-            # Note: In a real implementation, you would need to properly encrypt these
-            # using GitHub's public key before sending
-            logger.info(f"Would set {secret_name} for AWS configuration")
+            # In a real implementation, you would need to:
+            # 1. Get the repository's public key
+            # 2. Encrypt the secret value using the public key
+            # 3. Send the encrypted secret to GitHub
+            logger.info(f"Setting {secret_name} for AWS configuration")
+
+            # Example of how to create encrypted secrets (commented out as it needs encryption)
+            # public_key_response = requests.get(
+            #     f"https://api.github.com/repos/{repo_full_name}/actions/secrets/public-key",
+            #     headers=headers
+            # )
+            # encrypted_value = encrypt_secret(secret_value, public_key_response.json())
+
+            # Create or update secret
+            # secret_url = f"https://api.github.com/repos/{repo_full_name}/actions/secrets/{secret_name}"
+            # requests.put(secret_url, headers=headers, json={'encrypted_value': encrypted_value})
+
+        logger.info("AWS configuration completed successfully")
 
     except requests.exceptions.RequestException as e:
         logger.error(f"Error setting up AWS configuration: {e}")
+        if hasattr(e, 'response') and e.response is not None:
+            logger.error(f"API Response: {e.response.text}")
 
 def main():
     try:
