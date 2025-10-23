@@ -1,0 +1,44 @@
+repository:
+  name: duc-quiz-service
+  description: "Backend API using Spring Boot for quiz management in quiz system"
+  private: true
+  auto_init: true
+
+ci_cd:
+  provider: aws-codepipeline
+
+  source:
+    provider: github
+    repository: duc15112003/duc-quiz-service
+    branch: main
+    oauth_token_ssm: /github/token  # hoặc secrets name chứa GitHub token
+
+  build:
+    provider: codebuild
+    buildspec: buildspec.yml
+    environment:
+      compute_type: BUILD_GENERAL1_SMALL
+      image: aws/codebuild/standard:7.0
+      privileged_mode: true  # build docker image
+      role: arn:aws:iam::971431176334:role/CodeBuildServiceRoleForQuizSys
+
+  deploy:
+    target: ecs
+    cluster_name: duc-quiz-cluster
+    service_name: duc-quiz-service
+    container_name: duc-quiz-backend
+    role: arn:aws:iam::971431176334:role/CodePipelineServiceRoleForQuizSys
+
+  artifacts:
+    type: S3
+    bucket: quizz-pipeline-artifacts
+    name: duc-quiz-artifact.zip
+
+  environments:
+    - dev
+    - prod
+
+aws:
+  region: ap-southeast-1
+  ecr_repository: duc-quiz-ecr
+  iam_role: arn:aws:iam::971431176334:role/IacRoleDeployment
