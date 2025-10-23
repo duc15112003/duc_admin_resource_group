@@ -101,14 +101,38 @@ def create_github_repository(config: Dict[str, Any], github_token: str) -> bool:
 def setup_ci_cd(repo_full_name: str, ci_cd_config: Dict[str, Any], headers: Dict[str, str]) -> None:
     """Setup CI/CD configuration for the repository."""
     try:
-        # Setup environments
+        # Setup environments with protection rules
         for env in ci_cd_config.get('environments', []):
-            response = requests.post(
-                f"https://api.github.com/repos/{repo_full_name}/environments/{env}",
-                headers=headers
-            )
-            response.raise_for_status()
-            logger.info(f"Created environment: {env}")
+            try:
+                # First try to create the environment protection rules
+                protection_rules = {
+                    "wait_timer": 0,  # No wait timer
+                    "required_reviewers": [],  # No required reviewers initially
+                    "prevent_self_review": False
+                }
+
+                response = requests.put(
+                    f"https://api.github.com/repos/{repo_full_name}/environments/{env}",
+                    headers=headers,
+                    json=protection_rules
+                )
+
+                if response.status_code == 200:
+                    logger.info(f"Created/Updated environment: {env}")
+                else:
+                    # If PUT fails, try to get the environment to check if it exists
+                    get_response = requests.get(
+                        f"https://api.github.com/repos/{repo_full_name}/environments/{env}",
+                        headers=headers
+                    )
+                    if get_response.status_code == 200:
+                        logger.info(f"Environment {env} already exists")
+                    else:
+                        logger.warning(f"Could not create/verify environment {env}: {response.status_code}")
+
+            except requests.exceptions.RequestException as env_error:
+                logger.warning(f"Error setting up environment {env}: {env_error}")
+                continue  # Continue with other environments if one fails
 
         # Log CI/CD configuration details
         logger.info(f"CI/CD Provider: {ci_cd_config['provider']}")
@@ -117,6 +141,25 @@ def setup_ci_cd(repo_full_name: str, ci_cd_config: Dict[str, Any], headers: Dict
         if 'source' in ci_cd_config:
             source_config = ci_cd_config['source']
             logger.info(f"Source configuration set for {source_config['repository']} on branch {source_config['branch']}")
+
+            # Create branch protection rule for main branch if it doesn't exist
+            try:
+                branch_protection = {
+                    "required_status_checks": None,
+                    "enforce_admins": False,
+                    "required_pull_request_reviews": None,
+                    "restrictions": None
+                }
+
+                response = requests.put(
+                    f"https://api.github.com/repos/{repo_full_name}/branches/{source_config['branch']}/protection",
+                    headers={**headers, 'Accept': 'application/vnd.github.luke-cage-preview+json'},
+                    json=branch_protection
+                )
+                if response.status_code in [200, 201]:
+                    logger.info(f"Branch protection rule created for {source_config['branch']}")
+            except requests.exceptions.RequestException as branch_error:
+                logger.warning(f"Error setting up branch protection: {branch_error}")
 
         # Setup build configuration
         if 'build' in ci_cd_config:
@@ -136,8 +179,27 @@ def setup_ci_cd(repo_full_name: str, ci_cd_config: Dict[str, Any], headers: Dict
             artifacts_config = ci_cd_config['artifacts']
             logger.info(f"Artifacts configuration: {artifacts_config['type']} - {artifacts_config['bucket']}")
 
+        # Create repository variables for CI/CD configuration
+        try:
+            variables = {
+                'AWS_PIPELINE_CLUSTER': ci_cd_config['deploy']['cluster_name'],
+                'AWS_PIPELINE_SERVICE': ci_cd_config['deploy']['service_name'],
+                'AWS_PIPELINE_CONTAINER': ci_cd_config['deploy']['container_name'],
+                'AWS_CODEBUILD_ROLE': ci_cd_config['build']['environment']['role'],
+                'AWS_PIPELINE_ROLE': ci_cd_config['deploy']['role']
+            }
+
+            for var_name, var_value in variables.items():
+                # Note: In a real implementation, you would need to properly handle repository variables
+                logger.info(f"Would set {var_name} for CI/CD configuration")
+
+        except Exception as var_error:
+            logger.warning(f"Error setting up repository variables: {var_error}")
+
     except requests.exceptions.RequestException as e:
         logger.error(f"Error setting up CI/CD: {e}")
+        if hasattr(e, 'response') and e.response is not None:
+            logger.error(f"API Response: {e.response.text}")
 
 def setup_aws_config(repo_full_name: str, aws_config: Dict[str, Any], headers: Dict[str, str]) -> None:
     """Setup AWS configuration for the repository."""
