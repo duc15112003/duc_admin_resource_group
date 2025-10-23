@@ -98,41 +98,56 @@ def create_github_repository(config: Dict[str, Any], github_token: str) -> bool:
             logger.error(f"API Response: {e.response.text}")
         return False
 
+def create_environment(repo_full_name: str, env_name: str, headers: Dict[str, str]) -> bool:
+    """Create a GitHub environment with proper configuration."""
+    try:
+        # First check if environment exists
+        get_response = requests.get(
+            f"https://api.github.com/repos/{repo_full_name}/environments",
+            headers=headers
+        )
+
+        if get_response.status_code == 200:
+            existing_envs = get_response.json().get('environments', [])
+            if any(env['name'] == env_name for env in existing_envs):
+                logger.info(f"Environment {env_name} already exists")
+                return True
+
+        # Create environment with minimal configuration
+        env_config = {
+            "wait_timer": 0,
+            "reviewers": [],
+            "deployment_branch_policy": None
+        }
+
+        create_response = requests.post(
+            f"https://api.github.com/repos/{repo_full_name}/environments/{env_name}",
+            headers=headers,
+            json=env_config
+        )
+
+        if create_response.status_code in [200, 201]:
+            logger.info(f"Successfully created environment {env_name}")
+            return True
+        else:
+            logger.warning(f"Failed to create environment {env_name}: {create_response.status_code}")
+            logger.warning(f"Response: {create_response.text}")
+            return False
+
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error creating environment {env_name}: {e}")
+        return False
+
 def setup_ci_cd(repo_full_name: str, ci_cd_config: Dict[str, Any], headers: Dict[str, str]) -> None:
     """Setup CI/CD configuration for the repository."""
     try:
-        # Setup environments with protection rules
+        # Setup environments
         for env in ci_cd_config.get('environments', []):
-            try:
-                # First try to create the environment protection rules
-                protection_rules = {
-                    "wait_timer": 0,  # No wait timer
-                    "required_reviewers": [],  # No required reviewers initially
-                    "prevent_self_review": False
-                }
-
-                response = requests.put(
-                    f"https://api.github.com/repos/{repo_full_name}/environments/{env}",
-                    headers=headers,
-                    json=protection_rules
-                )
-
-                if response.status_code == 200:
-                    logger.info(f"Created/Updated environment: {env}")
-                else:
-                    # If PUT fails, try to get the environment to check if it exists
-                    get_response = requests.get(
-                        f"https://api.github.com/repos/{repo_full_name}/environments/{env}",
-                        headers=headers
-                    )
-                    if get_response.status_code == 200:
-                        logger.info(f"Environment {env} already exists")
-                    else:
-                        logger.warning(f"Could not create/verify environment {env}: {response.status_code}")
-
-            except requests.exceptions.RequestException as env_error:
-                logger.warning(f"Error setting up environment {env}: {env_error}")
-                continue  # Continue with other environments if one fails
+            success = create_environment(repo_full_name, env, headers)
+            if success:
+                # Add environment secrets if needed
+                logger.info(f"Setting up configuration for environment: {env}")
+                # Add environment-specific variables here if needed
 
         # Log CI/CD configuration details
         logger.info(f"CI/CD Provider: {ci_cd_config['provider']}")
