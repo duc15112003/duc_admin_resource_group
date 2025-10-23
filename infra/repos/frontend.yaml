@@ -1,0 +1,19 @@
+repository:
+  name: school-frontend
+  description: "Frontend for school learning system"
+  private: false
+  topics: ["react", "education", "frontend"]
+  license_template: mit
+  gitignore_template: Node
+  auto_init: true
+
+ci_cd:
+  provider: github-actions
+  environments:
+    - dev
+    - prod
+  workflow: nodejs
+
+aws:
+  deploy_target: s3
+  region: ap-southeast-1
